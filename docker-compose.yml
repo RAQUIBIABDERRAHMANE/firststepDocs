@@ -1,0 +1,122 @@
+# Company Hub — production stack.
+#
+#   1. copy .env.example to .env and fill POSTGRES_PASSWORD + AUTH_SECRET
+#   2. docker compose up -d --build
+#   3. optional reminder cron: docker compose --profile cron up -d
+#
+# The Flutter app in ./mobile is excluded from the build context
+# (.dockerignore), so it is never copied into the image.
+name: company-hub
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: company_hub_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-company_hub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-company_hub}
+    # Bound to localhost only: the database is reachable from the host for
+    # maintenance and from the app network, never from the internet.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - company_hub_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot schema migration, built from the same image as the app so the
+  # Prisma CLI and migrations always match the generated client.
+  migrate:
+    build:
+      context: .
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-company_hub}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-company_hub}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runner
+    container_name: company_hub_app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-company_hub}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-company_hub}?schema=public
+
+      # Auth.js
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (32+ random chars)}
+      AUTH_URL: ${AUTH_URL:-http://localhost:3000}
+      NEXTAUTH_URL: ${AUTH_URL:-http://localhost:3000}
+      AUTH_TRUST_HOST: "true"
+
+      # Storage
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_PATH: /app/storage/private
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-25}
+
+      # Jobs and mobile
+      CRON_SECRET: ${CRON_SECRET:-}
+      MOBILE_JWT_SECRET: ${MOBILE_JWT_SECRET:-}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+
+      # Optional email (reminder notifications)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@company-hub.local}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - company_hub_storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+  # Optional: calls the reminder fan-out endpoint every 15 minutes.
+  # Enable with: docker compose --profile cron up -d
+  # Requires CRON_SECRET in .env, otherwise the endpoint answers 401.
+  cron:
+    image: curlimages/curl:8.12.1
+    profiles: ["cron"]
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          curl -fsS -H "Authorization: Bearer $$CRON_SECRET" \
+            http://app:3000/api/cron/reminders >/dev/null || true
+          sleep 900
+        done
+
+volumes:
+  company_hub_pgdata:
+  company_hub_storage:

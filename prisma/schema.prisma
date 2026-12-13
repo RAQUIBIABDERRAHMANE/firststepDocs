@@ -1,0 +1,630 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  PENDING_REVIEW
+}
+
+enum DeclarationStatus {
+  NOT_STARTED
+  PREPARED
+  SUBMITTED
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  BANK_CARD
+  CASH
+  ONLINE_PAYMENT
+  OTHER
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum AdminRequestStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum ReminderCategory {
+  TAX_DECLARATION
+  PAYMENT
+  DOCUMENT_EXPIRATION
+  CONTRACT_RENEWAL
+  ADMINISTRATIVE_TASK
+  CUSTOM
+}
+
+enum ReminderPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ReminderStatus {
+  PENDING
+  COMPLETED
+  DISMISSED
+  OVERDUE
+}
+
+enum AttachmentEntityType {
+  COMPANY_FIELD
+  DECLARATION
+  PAYMENT
+  ADMINISTRATIVE_REQUEST
+  REMINDER
+  BUSINESS_PARTY
+  INVOICE
+}
+
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  passwordHash     String
+  role             UserRole @default(OWNER)
+  avatarUrl        String?
+  twoFactorEnabled Boolean  @default(false)
+  twoFactorSecret  String?
+  language         String   @default("fr")
+  dateFormat       String   @default("dd/MM/yyyy")
+  currency         String   @default("MAD")
+  timezone         String   @default("Africa/Casablanca")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  sessions      UserSession[]
+  loginHistory  LoginHistory[]
+  notifications Notification[]
+  activityLogs  ActivityLog[]
+  companies     CompanyMember[]
+  mobileSessions MobileSession[]
+  deviceTokens   DeviceToken[]
+}
+
+/**
+ * Refresh-token session for the mobile app. Access tokens are stateless JWTs;
+ * only the SHA-256 of the opaque refresh token is stored, so a database dump
+ * cannot be replayed as a credential.
+ */
+model MobileSession {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique
+  deviceName       String?
+  platform         String?
+  lastUsedAt       DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/** FCM registration token for push notifications, one row per device. */
+model DeviceToken {
+  id         String   @id @default(cuid())
+  userId     String
+  token      String   @unique
+  platform   String
+  deviceName String?
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserSession {
+  id           String   @id @default(cuid())
+  userId       String
+  sessionToken String   @unique
+  userAgent    String?
+  ipAddress    String?
+  lastActiveAt DateTime @default(now())
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model LoginHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  ipAddress String?
+  userAgent String?
+  success   Boolean  @default(true)
+  reason    String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Company {
+  id                    String   @id @default(cuid())
+  name                  String
+  tradeName             String?
+  description           String?
+  legalForm             String?
+  activity              String?
+  status                String?
+  registrationNumber    String?
+  registrationDate      DateTime?
+  registrationStatus    String?
+  country               String   @default("Morocco")
+  region                String?
+  city                  String?
+  address               String?
+  postalCode            String?
+  ownerName             String?
+  ownerCIN              String?
+  ownerEmail            String?
+  ownerPhone            String?
+  ownerNationality      String?
+  ownerAddress          String?
+  email                 String?
+  phone                 String?
+  website               String?
+  socialLinks           Json?
+  ice                   String?
+  taxIdentifier         String?
+  professionalTaxNumber String?
+  taxStatus             String?
+  taxNotes              String?
+  cnssNumber            String?
+  cnssStatus            String?
+  cnssRegistrationDate  DateTime?
+  cnssNotes             String?
+  bankName              String?
+  bankAccountHolder     String?
+  rib                   String?
+  bankAccountNumber     String?
+  bankCurrency          String   @default("MAD")
+  bankNotes             String?
+  logo                  String?
+  verifiedFields        Json?
+  sectionNotes          Json?
+  defaultWarningDays    Int      @default(30)
+  isDemo                Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  members                CompanyMember[]
+  categories             DocumentCategory[]
+  folders                Folder[]
+  documents              Document[]
+  tags                   Tag[]
+  declarations           Declaration[]
+  payments               Payment[]
+  administrativeRequests AdministrativeRequest[]
+  reminders              Reminder[]
+  attachments            Attachment[]
+  activityLogs           ActivityLog[]
+  notifications          Notification[]
+  parties                BusinessParty[]
+  invoices               Invoice[]
+  shareLinks             ShareLink[]
+}
+
+model CompanyMember {
+  id        String   @id @default(cuid())
+  companyId String
+  userId    String
+  role      UserRole @default(OWNER)
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  // D1 (single company per user): one membership row per user. Prevents two
+  // concurrent first-loads from creating two workspaces, and makes "which
+  // company am I in" unambiguous instead of order-dependent.
+  @@unique([userId])
+}
+
+model DocumentCategory {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  slug        String
+  description String?
+  color       String   @default("#0066FF")
+  isDefault   Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  @@unique([companyId, slug])
+  @@index([companyId])
+}
+
+model Folder {
+  id        String   @id @default(cuid())
+  companyId String
+  parentId  String?
+  name      String
+  createdAt DateTime @default(now())
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent    Folder?    @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Folder[]   @relation("FolderHierarchy")
+  documents Document[]
+
+  @@index([companyId, parentId])
+}
+
+model Document {
+  id                 String             @id @default(cuid())
+  companyId          String
+  categoryId         String?
+  folderId           String?
+  title              String
+  description        String?
+  originalFilename   String
+  storageKey         String
+  mimeType           String
+  fileSize           Int
+  issueDate          DateTime?
+  expirationDate     DateTime?
+  warningDays        Int                @default(30)
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  currentVersion     Int                @default(1)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  deletedAt          DateTime?
+
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category    DocumentCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  folder      Folder?           @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  versions    DocumentVersion[]
+  tags        DocumentTag[]
+  attachments Attachment[]
+
+  @@index([companyId, deletedAt])
+  @@index([companyId, categoryId])
+  @@index([companyId, expirationDate])
+}
+
+model DocumentVersion {
+  id               String   @id @default(cuid())
+  documentId       String
+  storageKey       String
+  originalFilename String
+  mimeType         String
+  versionNumber    Int
+  fileSize         Int
+  uploadedById     String?
+  createdAt        DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, versionNumber])
+}
+
+model Tag {
+  id        String @id @default(cuid())
+  companyId String
+  name      String
+
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  documents DocumentTag[]
+
+  @@unique([companyId, name])
+}
+
+model DocumentTag {
+  documentId String
+  tagId      String
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  tag      Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, tagId])
+}
+
+model Declaration {
+  id              String            @id @default(cuid())
+  companyId       String
+  partyId         String?
+  title           String
+  type            String
+  year            Int
+  period          String
+  reference       String?
+  declarationDate DateTime?
+  dueDate         DateTime?
+  declaredAmount  Decimal?          @db.Decimal(14, 2)
+  paidAmount      Decimal?          @db.Decimal(14, 2)
+  currency        String            @default("MAD")
+  status          DeclarationStatus @default(NOT_STARTED)
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  company  Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  party    BusinessParty?  @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  payments Payment[]
+
+  @@index([companyId, year])
+  @@index([companyId, status])
+  @@index([companyId, partyId])
+  // One declaration per company/type/period. Duplicates were silently allowed
+  // before, which made totals and reminders ambiguous.
+  @@unique([companyId, type, year, period])
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  companyId        String
+  reference        String
+  title            String
+  category         String
+  amount           Decimal       @db.Decimal(14, 2)
+  currency         String        @default("MAD")
+  paymentDate      DateTime
+  paymentMethod    PaymentMethod @default(BANK_TRANSFER)
+  status           PaymentStatus @default(PAID)
+  declarationId    String?
+  partyId          String?
+  invoiceId        String?
+  invoiceReference String?
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  declaration Declaration?  @relation(fields: [declarationId], references: [id], onDelete: SetNull)
+  party       BusinessParty? @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  invoice     Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, paymentDate])
+  @@index([companyId, status])
+  @@index([companyId, category])
+  @@index([companyId, partyId])
+  @@index([companyId, invoiceId])
+}
+
+model AdministrativeRequest {
+  id           String             @id @default(cuid())
+  companyId    String
+  reference    String?
+  title        String
+  type         String
+  description  String?
+  requestDate  DateTime
+  decisionDate DateTime?
+  status       AdminRequestStatus @default(DRAFT)
+  notes        String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([companyId, requestDate])
+}
+
+model Reminder {
+  id                   String           @id @default(cuid())
+  companyId            String
+  title                String
+  description          String?
+  category             ReminderCategory @default(CUSTOM)
+  dueDate              DateTime
+  priority             ReminderPriority @default(MEDIUM)
+  status               ReminderStatus   @default(PENDING)
+  notificationSettings Json?
+  completedAt          DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, dueDate])
+  @@index([companyId, status])
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  userId     String
+  companyId  String?
+  title      String
+  message    String
+  type       String    @default("INFO")
+  entityType String?
+  entityId   String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  companyId  String?
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Attachment {
+  id         String               @id @default(cuid())
+  companyId  String
+  documentId String
+  entityType AttachmentEntityType
+  entityId   String
+  label      String?
+  createdAt  DateTime             @default(now())
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, entityType, entityId])
+  @@index([companyId, entityType, entityId])
+}
+
+enum BusinessPartyType {
+  CLIENT
+  SUPPLIER
+  BOTH
+}
+
+enum InvoiceType {
+  QUOTE
+  INVOICE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+model BusinessParty {
+  id            String            @id @default(cuid())
+  companyId     String
+  type          BusinessPartyType @default(CLIENT)
+  name          String
+  legalName     String?
+  ice           String?
+  taxIdentifier String?
+  email         String?
+  phone         String?
+  address       String?
+  city          String?
+  country       String            @default("Morocco")
+  notes         String?
+  isArchived    Boolean           @default(false)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payments     Payment[]
+  declarations Declaration[]
+  invoices     Invoice[]
+
+  @@index([companyId, type])
+  @@index([companyId, name])
+}
+
+model Invoice {
+  id        String        @id @default(cuid())
+  companyId String
+  partyId   String?
+  type      InvoiceType   @default(INVOICE)
+  number    String
+  status    InvoiceStatus @default(DRAFT)
+  issueDate DateTime
+  dueDate   DateTime?
+  currency  String        @default("MAD")
+  subtotal  Decimal       @db.Decimal(14, 2)
+  taxTotal  Decimal       @db.Decimal(14, 2)
+  total     Decimal       @db.Decimal(14, 2)
+  notes     String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  company  Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  party    BusinessParty?  @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  lines    InvoiceLine[]
+  payments Payment[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+  @@index([companyId, issueDate])
+  @@index([companyId, partyId])
+}
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Decimal @db.Decimal(10, 3)
+  unitPrice   Decimal @db.Decimal(14, 2)
+  taxRate     Decimal @db.Decimal(5, 2)
+  lineTotal   Decimal @db.Decimal(14, 2)
+  sortOrder   Int     @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model ShareLink {
+  id             String    @id @default(cuid())
+  companyId      String
+  token          String    @unique
+  scope          String
+  entityId       String
+  label          String?
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  createdById    String?
+  lastAccessedAt DateTime?
+  accessCount    Int       @default(0)
+  createdAt      DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([companyId, scope, entityId])
+}

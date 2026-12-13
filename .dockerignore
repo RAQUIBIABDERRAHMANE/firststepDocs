@@ -1,0 +1,22 @@
+# Build context excludes everything the server image does not need.
+# The Flutter app lives in mobile/ and is never part of this image.
+mobile
+node_modules
+.next
+.git
+.gitignore
+.github
+graphify-out
+.claude
+docs
+tests
+storage
+*.log
+.dev-server.log
+*.tsbuildinfo
+.env
+.env.*
+Dockerfile
+docker-compose*.yml
+README.md
+.tmp-*

@@ -1,0 +1,18 @@
+npm notice run company-hub@0.1.0 dev
+npm notice run next dev -H 0.0.0.0
+▲ Next.js 16.5.1 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://0.0.0.0:3000
+- Environments: .env
+✓ Ready in 15.3s
+✓ Running next.config.ts took 17.4s
+⨯ Another next dev server is already running.
+
+- Local:        http://localhost:3000
+- PID:          25280
+- Dir:          D:\firststep Docs
+- Log:          .next\dev\logs\next-development.log
+
+You can access the existing server at http://localhost:3000,
+or run taskkill /PID 25280 /F to stop it and start a new one.
+[?25h
