@@ -2,7 +2,11 @@ import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
-import { verifyPassword, verifyTotpToken } from "@/lib/auth/password";
+import {
+  normalizeTotpCode,
+  verifyPassword,
+  verifyTotpToken,
+} from "@/lib/auth/password";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 
 class TwoFactorRequiredError extends CredentialsSignin {
@@ -117,7 +121,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const validTotp = verifyTotpToken(code, user.twoFactorSecret);
           if (!validTotp) {
             console.warn(
-              `[auth] login failed: invalid 2FA for ${email} (received ${code.replace(/\D+/g, "").length} digits)`
+              `[auth] login failed: invalid 2FA for ${email} (received ${normalizeTotpCode(code).length} digits)`
             );
             await prisma.loginHistory.create({
               data: {

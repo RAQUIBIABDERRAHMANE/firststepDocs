@@ -38,6 +38,44 @@ export async function generateTotpQrDataUrl(uri: string): Promise<string> {
   });
 }
 
+/** Zero code point of every Unicode decimal-digit block we may receive. */
+const DIGIT_ZEROS = [
+  0x30, // ASCII 0-9
+  0x0660, // Arabic-Indic ٠-٩
+  0x06f0, // Extended Arabic-Indic ۰-۹ (Persian, Urdu)
+  0x0966, // Devanagari
+  0x09e6, // Bengali
+  0x0e50, // Thai
+  0xff10, // Fullwidth (also handled by NFKC)
+];
+
+function asciiDigit(char: string): string | null {
+  const cp = char.codePointAt(0);
+  if (cp === undefined) return null;
+  for (const zero of DIGIT_ZEROS) {
+    if (cp >= zero && cp <= zero + 9) return String(cp - zero);
+  }
+  return null;
+}
+
+/**
+ * Converts a TOTP field to exactly six ASCII digits.
+ *
+ * Authenticator apps and mobile keyboards emit localised digits: Arabic-Indic
+ * (٠–٩) on an Arabic locale, Extended Arabic-Indic (۰–۹) on Persian/Urdu,
+ * fullwidth (０–９) on Japanese/Chinese IMEs. Stripping non-ASCII digits would
+ * delete the whole code ("received 0 digits"), so every known decimal-digit
+ * block is mapped to its ASCII value instead.
+ */
+export function normalizeTotpCode(input: string): string {
+  let out = "";
+  for (const char of input.normalize("NFKC")) {
+    const digit = asciiDigit(char);
+    if (digit !== null) out += digit;
+  }
+  return out;
+}
+
 /**
  * Verifies a 6-digit TOTP code.
  *
@@ -50,8 +88,7 @@ export async function generateTotpQrDataUrl(uri: string): Promise<string> {
  */
 export function verifyTotpToken(token: string, secret: string): boolean {
   try {
-    // OTP fields paste as "123 456" or "123-456"; keep digits only.
-    const clean = token.replace(/\D+/g, "");
+    const clean = normalizeTotpCode(token);
     if (clean.length !== 6) return false;
 
     const result = verifySync({

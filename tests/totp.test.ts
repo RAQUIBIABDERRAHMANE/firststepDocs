@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateSecret, generateSync } from "otplib";
-import { verifyTotpToken } from "../src/lib/auth/password";
+import { normalizeTotpCode, verifyTotpToken } from "../src/lib/auth/password";
 
 /**
  * otplib v13 changed its default `epochTolerance` from one step to zero, which
@@ -42,5 +42,27 @@ describe("TOTP verification", () => {
     expect(verifyTotpToken(wrong, secret)).toBe(false);
     expect(verifyTotpToken("123", secret)).toBe(false);
     expect(verifyTotpToken("", secret)).toBe(false);
+  });
+
+  it("accepts localised digits from Arabic, Persian and fullwidth keyboards", () => {
+    const code = step(0);
+    const toDigits = (zero: number) =>
+      [...code]
+        .map((d) => String.fromCodePoint(zero + Number(d)))
+        .join("");
+
+    // Arabic-Indic (Arabic locale) — the case that failed in production.
+    expect(verifyTotpToken(toDigits(0x0660), secret)).toBe(true);
+    // Extended Arabic-Indic (Persian / Urdu).
+    expect(verifyTotpToken(toDigits(0x06f0), secret)).toBe(true);
+    // Fullwidth (Japanese / Chinese IME).
+    expect(verifyTotpToken(toDigits(0xff10), secret)).toBe(true);
+  });
+
+  it("normalises to ASCII digits, dropping separators", () => {
+    expect(normalizeTotpCode("٠٣٢١١٠")).toBe("032110");
+    expect(normalizeTotpCode("１２３ ４５６")).toBe("123456");
+    expect(normalizeTotpCode("123-456")).toBe("123456");
+    expect(normalizeTotpCode("abc")).toBe("");
   });
 });
