@@ -89,6 +89,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
 
         if (!user) {
+          console.warn(`[auth] login failed: no user for ${email}`);
           return null;
         }
 
@@ -97,6 +98,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           user.passwordHash
         );
         if (!validPassword) {
+          console.warn(`[auth] login failed: wrong password for ${email}`);
           await prisma.loginHistory.create({
             data: {
               userId: user.id,
@@ -114,6 +116,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           }
           const validTotp = verifyTotpToken(code, user.twoFactorSecret);
           if (!validTotp) {
+            console.warn(
+              `[auth] login failed: invalid 2FA for ${email} (received ${code.replace(/\D+/g, "").length} digits)`
+            );
             await prisma.loginHistory.create({
               data: {
                 userId: user.id,

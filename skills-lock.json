@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "retrieving-developer-knowledge": {
+      "commit": "dc5f668aa2364f2eee1f0cf3acf7ea3a93af4303",
+      "computedHash": "130d137cbead1ad770672289ad36e033ddf71889f8284aa6a1497033fcf0bb16",
+      "skillPath": "skills/developers/retrieving-developer-knowledge/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -17,6 +17,7 @@
     "storage:gc": "tsx scripts/storage-gc.ts",
     "auth:2fa-check": "tsx scripts/check-totp.ts",
     "auth:reset-2fa": "tsx scripts/reset-2fa.ts",
+    "auth:debug-login": "tsx scripts/debug-login.ts",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
