@@ -15,6 +15,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:push": "prisma db push",
     "storage:gc": "tsx scripts/storage-gc.ts",
+    "auth:2fa-check": "tsx scripts/check-totp.ts",
+    "auth:reset-2fa": "tsx scripts/reset-2fa.ts",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
