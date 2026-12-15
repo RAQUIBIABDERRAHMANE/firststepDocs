@@ -34,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageEnter } from "@/components/motion/premium";
 import { DocumentsTree } from "@/components/documents/documents-tree";
+import { PendingFilePreview } from "@/components/documents/pending-file-preview";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { island } from "@/lib/island";
 import {
@@ -147,6 +148,8 @@ export function DocumentsClient({
   // Upload dialog
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
+  const [previewFile, setPreviewFile] = useState<File | null>(null);
+  const [previewFileIndex, setPreviewFileIndex] = useState<number>(-1);
   const [dragOver, setDragOver] = useState(false);
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadCategory, setUploadCategory] = useState("");
@@ -308,6 +311,8 @@ export function DocumentsClient({
       });
       setUploadOpen(false);
       setUploadFiles([]);
+      setPreviewFile(null);
+      setPreviewFileIndex(-1);
       setUploadTitle("");
       setUploadTags("");
       setUploadDesc("");
@@ -1124,15 +1129,33 @@ export function DocumentsClient({
                 {uploadFiles.map((f, i) => (
                   <div
                     key={`${f.name}-${i}`}
-                    className="flex items-center justify-between text-xs bg-[#F8FAFC] px-2.5 py-1.5 rounded border border-[#E2E8F0]"
+                    className="flex items-center justify-between gap-2 text-xs bg-[#F8FAFC] px-2.5 py-1.5 rounded border border-[#E2E8F0]"
                   >
-                    <span className="truncate">{f.name}</span>
+                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                    {f.type === "application/pdf" ||
+                    f.type.startsWith("image/") ||
+                    f.name.toLowerCase().endsWith(".pdf") ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewFileIndex(i);
+                          setPreviewFile(f);
+                        }}
+                        className="shrink-0 font-medium text-[#0066FF] hover:underline"
+                      >
+                        Aperçu
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      onClick={() =>
-                        setUploadFiles((prev) => prev.filter((_, idx) => idx !== i))
-                      }
-                      className="text-[#EF4444] ml-2"
+                      onClick={() => {
+                        setUploadFiles((prev) => prev.filter((_, idx) => idx !== i));
+                        if (previewFileIndex === i) {
+                          setPreviewFile(null);
+                          setPreviewFileIndex(-1);
+                        }
+                      }}
+                      className="shrink-0 text-[#EF4444]"
                     >
                       Retirer
                     </button>
@@ -1623,6 +1646,26 @@ export function DocumentsClient({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <PendingFilePreview
+        file={previewFile}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewFile(null);
+            setPreviewFileIndex(-1);
+          }
+        }}
+        onRemove={
+          previewFileIndex >= 0
+            ? () => {
+                setUploadFiles((prev) =>
+                  prev.filter((_, idx) => idx !== previewFileIndex)
+                );
+                setPreviewFileIndex(-1);
+              }
+            : undefined
+        }
+      />
 
       {shareDoc ? (
         <ShareDialog

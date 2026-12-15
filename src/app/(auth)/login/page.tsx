@@ -5,7 +5,11 @@ import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { OTPInput, SlotProps } from "@animate-ui/react/primitives/input-otp";
+import {
+  OTPInput,
+  REGEXP_ONLY_DIGITS,
+  SlotProps,
+} from "@animate-ui/react/primitives/input-otp";
 import { Lock, Mail, ShieldCheck, Loader2, ArrowLeft } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -299,6 +303,11 @@ export default function LoginPage() {
                         dir="ltr"
                         inputMode="numeric"
                         autoComplete="one-time-code"
+                        // The field must never hold anything but six digits.
+                        // Without this, letters and localised digits reach the
+                        // server and fail there as "invalid 2FA".
+                        pattern={REGEXP_ONLY_DIGITS}
+                        aria-invalid={totpCode.length > 0 && !isCompleteTotpCode(totpCode)}
                         // Normalise pasted/typed localised digits immediately so
                         // the six slots always show what will be sent.
                         pasteTransformer={(pasted) => normalizeTotpCode(pasted)}
@@ -319,6 +328,14 @@ export default function LoginPage() {
                         )}
                       />
                     </div>
+                    {!isCompleteTotpCode(totpCode) && totpCode.length > 0 ? (
+                      <p
+                        role="alert"
+                        className="text-center text-xs text-[#EF4444]"
+                      >
+                        Saisissez les 6 chiffres affichés par votre application.
+                      </p>
+                    ) : null}
                     <Button
                       type="button"
                       variant="ghost"

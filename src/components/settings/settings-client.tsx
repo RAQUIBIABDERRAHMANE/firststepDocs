@@ -4,7 +4,11 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { toast } from "@/lib/toast";
-import { OTPInput, SlotProps } from "@animate-ui/react/primitives/input-otp";
+import {
+  OTPInput,
+  REGEXP_ONLY_DIGITS,
+  SlotProps,
+} from "@animate-ui/react/primitives/input-otp";
 import {
   Globe,
   User as UserIcon,
@@ -23,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageEnter } from "@/components/motion/premium";
+import { isCompleteTotpCode, normalizeTotpCode } from "@/lib/auth/totp-code";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -176,7 +181,7 @@ export function SettingsClient({ user, loginHistory, storageStats }: Props) {
   }
 
   async function confirmEnable2FA() {
-    if (!totpSecret || totpCode.length < 6) return;
+    if (!totpSecret || !isCompleteTotpCode(totpCode)) return;
     setLoading2FA(true);
     try {
       const res = await fetch("/api/settings", {
@@ -185,7 +190,7 @@ export function SettingsClient({ user, loginHistory, storageStats }: Props) {
         body: JSON.stringify({
           action: "enable_2fa",
           secret: totpSecret,
-          code: totpCode,
+          code: normalizeTotpCode(totpCode),
         }),
       });
       const data = await res.json();
@@ -432,6 +437,22 @@ export function SettingsClient({ user, loginHistory, storageStats }: Props) {
                     maxLength={6}
                     value={totpCode}
                     onChange={setTotpCode}
+                    // The card is rendered in the page's direction; a TOTP is
+                    // always LTR digits. The pattern keeps letters and
+                    // localised digits out of the field entirely.
+                    dir="ltr"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern={REGEXP_ONLY_DIGITS}
+                    pasteTransformer={(pasted) => normalizeTotpCode(pasted)}
+                    onChangeCapture={(event) => {
+                      const target = event.target as HTMLInputElement;
+                      const normalized = normalizeTotpCode(target.value);
+                      if (normalized !== target.value) {
+                        target.value = normalized;
+                        setTotpCode(normalized);
+                      }
+                    }}
                     render={({ slots }) => (
                       <div className="flex items-center gap-2">
                         {slots.map((slot, idx) => (
@@ -440,10 +461,15 @@ export function SettingsClient({ user, loginHistory, storageStats }: Props) {
                       </div>
                     )}
                   />
+                  {!isCompleteTotpCode(totpCode) && totpCode.length > 0 ? (
+                    <p role="alert" className="text-xs text-[#EF4444]">
+                      Saisissez les 6 chiffres affichés par votre application.
+                    </p>
+                  ) : null}
                   <Button
                     type="button"
                     onClick={confirmEnable2FA}
-                    disabled={loading2FA || totpCode.length < 6}
+                    disabled={loading2FA || !isCompleteTotpCode(totpCode)}
                     className="bg-[#0066FF] text-white"
                   >
                     Activer la 2FA
