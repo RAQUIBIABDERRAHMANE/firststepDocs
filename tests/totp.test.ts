@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { generateSecret, generateSync } from "otplib";
-import { normalizeTotpCode, verifyTotpToken } from "../src/lib/auth/password";
+import { verifyTotpToken } from "../src/lib/auth/password";
+import {
+  isCompleteTotpCode,
+  normalizeTotpCode,
+} from "../src/lib/auth/totp-code";
 
 /**
  * otplib v13 changed its default `epochTolerance` from one step to zero, which
@@ -64,5 +68,12 @@ describe("TOTP verification", () => {
     expect(normalizeTotpCode("１２３ ４５６")).toBe("123456");
     expect(normalizeTotpCode("123-456")).toBe("123456");
     expect(normalizeTotpCode("abc")).toBe("");
+  });
+
+  it("treats only a complete code as submittable", () => {
+    expect(isCompleteTotpCode("123456")).toBe(true);
+    expect(isCompleteTotpCode("٠٣٢١١٠")).toBe(true);
+    expect(isCompleteTotpCode("12345")).toBe(false);
+    expect(isCompleteTotpCode("")).toBe(false);
   });
 });

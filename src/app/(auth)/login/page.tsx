@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageEnter } from "@/components/motion/premium";
 import { cn } from "@/lib/utils";
+import { isCompleteTotpCode, normalizeTotpCode } from "@/lib/auth/totp-code";
 
 function OtpSlot(props: SlotProps) {
   return (
@@ -64,7 +65,9 @@ export default function LoginPage() {
       const result = await signIn("credentials", {
         email,
         password,
-        totpCode: requires2FA ? totpCode : undefined,
+        // Normalise again at the boundary: the six slots may hold localised
+        // digits typed before the input normaliser ran.
+        totpCode: requires2FA ? normalizeTotpCode(totpCode) : undefined,
         redirect: false,
       });
 
@@ -289,6 +292,24 @@ export default function LoginPage() {
                         maxLength={6}
                         value={totpCode}
                         onChange={setTotpCode}
+                        // The page renders RTL for Arabic, but a TOTP code is
+                        // always LTR ASCII digits. Without this the input is
+                        // mirrored and Android keyboards insert Arabic-Indic
+                        // digits (٠–٩), which the server then could not read.
+                        dir="ltr"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        // Normalise pasted/typed localised digits immediately so
+                        // the six slots always show what will be sent.
+                        pasteTransformer={(pasted) => normalizeTotpCode(pasted)}
+                        onChangeCapture={(event) => {
+                          const target = event.target as HTMLInputElement;
+                          const normalized = normalizeTotpCode(target.value);
+                          if (normalized !== target.value) {
+                            target.value = normalized;
+                            setTotpCode(normalized);
+                          }
+                        }}
                         render={({ slots }) => (
                           <div className="flex items-center gap-2">
                             {slots.map((slot, idx) => (
@@ -317,7 +338,7 @@ export default function LoginPage() {
 
                 <Button
                   type="submit"
-                  disabled={loading || (requires2FA && totpCode.length < 6)}
+                  disabled={loading || (requires2FA && !isCompleteTotpCode(totpCode))}
                   className="w-full bg-[#0066FF] hover:bg-[#0052CC] text-white"
                 >
                   {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
